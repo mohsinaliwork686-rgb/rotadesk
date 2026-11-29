@@ -16,6 +16,10 @@ tested against a real PostgreSQL.
 as staff. It runs on a free plan that sleeps when nobody is using it, so the first visit after a
 quiet spell takes about a minute.
 
+**Result:** of 10 simultaneous approvals of one swap, exactly one wins and the rest get a `409`, and
+every endpoint is called as a user of the other business, where another business's id answers
+`404`. [How it was tested](#how-it-keeps-businesses-apart)
+
 ![A manager's view of the week at Northside Café: shifts for each day, a warning on a shift outside
 someone's availability, an open shift, and everyone's hours against their limit](docs/images/rota.png)
 
@@ -162,6 +166,25 @@ The free plan sleeps after 15 idle minutes and starts the app again on the next 
 data is checked at every start. Each business gets this week published and next week as a draft,
 filled from a typical week. A week that already has shifts is left alone, so whatever visitors change
 stays until the week is over.
+
+## What broke
+
+- **The demo would have stayed down for days.** The seed built the week's sample swaps from fixed
+  days, and a swap whose shift has begun is refused. So if the app first started in a week after
+  Usman's Wednesday shift had begun, the seed threw and the app never came up. The free host starts
+  the app at every visit after a sleep, so the demo would have stayed down until the next Monday.
+  The tests' clock is a Tuesday morning, so they never saw it. Found before it reached the host: a
+  sample swap whose shifts have begun is now left out, the app serves even if the demo data can't
+  be written, and two tests start it on a Thursday and on a Sunday.
+- **"Until midnight" came back a fraction early.** PostgreSQL stores times to the microsecond, so
+  .NET's `TimeOnly.MaxValue` came back a little earlier than it went in, and a round-trip test
+  caught it. The end of the day is now 23:59:59.999999.
+- **The database accepted a link between businesses.** With the tenant filter bypassed on purpose,
+  it accepted a shift of one business given to another business's staff member, because that
+  foreign key was on the staff member's id alone. Every foreign key between business-owned rows is
+  now on (business, id), and database tests that skip the filter get a foreign key violation.
+- **One deploy failed on a pasted connection string.** It still had the quotes from Neon's snippet
+  around it. The configuration table gives the bare `Host=...` form.
 
 ## Project layout
 
